@@ -1,4 +1,4 @@
-name: Build DoorDingAlarm ARM64 .so
+name: Build DoorDingAlarm (arm64 + armv7) .so
 
 on:
   push:
@@ -29,28 +29,34 @@ jobs:
 
       - name: Ambil AML (header)
         run: git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git "$RUNNER_TEMP/AML"
+
       - name: Perbaiki makro AML (MYMODCFG -> MYMOD)
         working-directory: ${{ steps.root.outputs.root }}
         run: sed -i 's/^MYMODCFG(/MYMOD(/' src/door_alarm_main.cpp
-    
-      - name: Compile ARM64 .so
+
+      - name: Compile .so (arm64-v8a untuk 2.10, armeabi-v7a untuk 2.00)
         working-directory: ${{ steps.root.outputs.root }}
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           echo "NDK=$NDK"
           BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          "$BIN/aarch64-linux-android24-clang++" -std=c++17 -O2 -fPIC -shared \
-            -static-libstdc++ -Wall -Wno-unused-function \
-            -I"$RUNNER_TEMP/AML" -I"$RUNNER_TEMP/AML/mod" -Isrc \
-            src/door_alarm_main.cpp src/audio_player.cpp \
-            -llog -lOpenSLES -o libDoorDingAlarm.so
-          "$BIN/llvm-strip" libDoorDingAlarm.so
-          file libDoorDingAlarm.so
-          mkdir -p "$GITHUB_WORKSPACE/out_so"
-          cp libDoorDingAlarm.so "$GITHUB_WORKSPACE/out_so/"
+          for T in "arm64-v8a aarch64-linux-android24" "armeabi-v7a armv7a-linux-androideabi21"; do
+            set -- $T
+            ABI=$1
+            TRIPLE=$2
+            echo "=== Build $ABI ==="
+            mkdir -p "$GITHUB_WORKSPACE/out_so/$ABI"
+            "$BIN/${TRIPLE}-clang++" -std=c++17 -O2 -fPIC -shared \
+              -static-libstdc++ -Wall -Wno-unused-function \
+              -I"$RUNNER_TEMP/AML" -I"$RUNNER_TEMP/AML/mod" -Isrc \
+              src/door_alarm_main.cpp src/audio_player.cpp \
+              -llog -lOpenSLES -o "$GITHUB_WORKSPACE/out_so/$ABI/libDoorDingAlarm.so"
+            "$BIN/llvm-strip" "$GITHUB_WORKSPACE/out_so/$ABI/libDoorDingAlarm.so"
+            file "$GITHUB_WORKSPACE/out_so/$ABI/libDoorDingAlarm.so"
+          done
 
       - name: Upload .so
         uses: actions/upload-artifact@v4
         with:
-          name: libDoorDingAlarm-arm64-v8a
-          path: out_so/libDoorDingAlarm.so
+          name: libDoorDingAlarm-all
+          path: out_so
