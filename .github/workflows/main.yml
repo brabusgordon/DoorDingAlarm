@@ -29,7 +29,10 @@ jobs:
 
       - name: Ambil AML (header)
         run: git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git "$RUNNER_TEMP/AML"
-
+      - name: Perbaiki makro AML (MYMODCFG -> MYMOD)
+        working-directory: ${{ steps.root.outputs.root }}
+        run: sed -i 's/^MYMODCFG(/MYMOD(/' src/door_alarm_main.cpp
+    
       - name: Compile ARM64 .so
         working-directory: ${{ steps.root.outputs.root }}
         run: |
