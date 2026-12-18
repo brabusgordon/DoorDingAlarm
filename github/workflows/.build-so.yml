@@ -1,0 +1,53 @@
+name: Build DoorDingAlarm ARM64 .so
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cari proyek (otomatis ekstrak zip jika ada)
+        id: root
+        run: |
+          find . -name '*.zip' -not -path './.git/*' | while read -r z; do
+            unzip -oq "$z" -d "$(dirname "$z")" || true
+          done
+          echo "---- daftar file ----"
+          find . -not -path './.git/*' | head -80
+          MAIN=$(find . -name door_alarm_main.cpp -not -path './.git/*' | head -n 1)
+          if [ -z "$MAIN" ]; then echo "ERROR: door_alarm_main.cpp tidak ditemukan"; exit 1; fi
+          echo "root=$(dirname "$(dirname "$MAIN")")" >> "$GITHUB_OUTPUT"
+
+      - name: Test logika (host)
+        working-directory: ${{ steps.root.outputs.root }}
+        run: g++ -std=c++17 -Wall -Wextra -Werror tests/logic_test.cpp -o /tmp/lt && /tmp/lt
+
+      - name: Ambil AML (header)
+        run: git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git "$RUNNER_TEMP/AML"
+
+      - name: Compile ARM64 .so
+        working-directory: ${{ steps.root.outputs.root }}
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK=$NDK"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$BIN/aarch64-linux-android24-clang++" -std=c++17 -O2 -fPIC -shared \
+            -static-libstdc++ -Wall -Wno-unused-function \
+            -I"$RUNNER_TEMP/AML" -I"$RUNNER_TEMP/AML/mod" -Isrc \
+            src/door_alarm_main.cpp src/audio_player.cpp \
+            -llog -lOpenSLES -o libDoorDingAlarm.so
+          "$BIN/llvm-strip" libDoorDingAlarm.so
+          file libDoorDingAlarm.so
+          mkdir -p "$GITHUB_WORKSPACE/out_so"
+          cp libDoorDingAlarm.so "$GITHUB_WORKSPACE/out_so/"
+
+      - name: Upload .so
+        uses: actions/upload-artifact@v4
+        with:
+          name: libDoorDingAlarm-arm64-v8a
+          path: out_so/libDoorDingAlarm.so
